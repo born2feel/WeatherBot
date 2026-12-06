@@ -1,5 +1,7 @@
 import json
 import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from weather.models import City
 
@@ -18,13 +20,15 @@ class UserStorage:
         return City(**data)
 
     def set_city(self, user_id: int, city: City):
-        self._cities[str(user_id)] = {
+        cities = self._cities.copy()
+        cities[str(user_id)] = {
             "name": city.name,
             "country": city.country,
             "latitude": city.latitude,
             "longitude": city.longitude,
         }
-        self._save()
+        self._save(cities)
+        self._cities = cities
 
     def _load(self) -> dict:
         if not os.path.exists(self._file_path):
@@ -36,6 +40,15 @@ class UserStorage:
             # если файл испорчен, начинаем с пустого списка, а не падаем
             return {}
 
-    def _save(self):
-        with open(self._file_path, "w", encoding="utf-8") as file:
-            json.dump(self._cities, file, ensure_ascii=False, indent=2)
+    def _save(self, cities: dict):
+        destination = Path(self._file_path).resolve()
+        temporary = NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=destination.parent, delete=False
+        )
+        temporary_path = Path(temporary.name)
+        try:
+            with temporary:
+                json.dump(cities, temporary, ensure_ascii=False, indent=2)
+            temporary_path.replace(destination)
+        finally:
+            temporary_path.unlink(missing_ok=True)
